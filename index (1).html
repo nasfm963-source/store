@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#343a40">
+<title>ناصف عمار للحدايد والبويات</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light;--bg:#eef0f2;--card:#fff;--ink:#23282d;--line:#d8dce0;--or:#e8690b;--on:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#181b1e;--card:#23272b;--ink:#eceef0;--line:#383e44;--or:#ff8a2b;--on:#1d1206}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Tahoma,sans-serif}
+header{background:#343a40;color:#fff;padding:14px;border-bottom:5px solid var(--or);display:flex;justify-content:space-between;align-items:center;gap:8px}
+button,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+.go,button.on{background:var(--or);color:var(--on);border-color:var(--or)}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px}
+nav button{white-space:nowrap}
+main{max-width:700px;margin:auto;padding:0 10px 90px}
+input{width:100%;margin-bottom:8px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.p,.row{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.p{display:flex;flex-direction:column;gap:4px;border-top:4px solid var(--or)}
+.p button{margin-top:auto}
+.row{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
+del{opacity:.6}
+#bar{position:fixed;bottom:0;inset-inline:0;padding:10px}
+#bar button{width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><b>ناصف عمار للحدايد والبويات</b><button id="inst" class="go" hidden>ثبّت التطبيق</button></header>
+<nav id="cats"></nav>
+<main>
+<div id="msg" role="status"></div>
+<div id="shop"><input id="q" type="search" placeholder="دوّر على منتج"><div id="list">جاري التحميل…</div></div>
+<div id="cart" hidden></div>
+</main>
+<div id="bar"><button id="open" class="go" hidden></button></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getFirestore,collection,doc,getDoc,addDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const db=getFirestore(initializeApp({apiKey:"AIzaSyBt1K8_1BUtXOhV_0i1KWtz66iZRm8ulrE",authDomain:"nasef-store.firebaseapp.com",projectId:"nasef-store",appId:"1:999926306691:web:2f9429d95fc1dfb65dc8b6"}));
+const $=id=>document.getElementById(id);
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let products=[],cat='الكل',cart={},off=0,code='';
+try{cart=JSON.parse(localStorage.cart)||{}}catch{}
+const price=p=>Math.round(p.price*(100-(p.discount||0)))/100;
+const items=()=>products.filter(p=>cart[p.id]&&p.stock>0).map(p=>({id:p.id,name:p.name,qty:Math.min(cart[p.id],p.stock),price:price(p)}));
+const total=()=>Math.round(items().reduce((s,i)=>s+i.qty*i.price,0)*(100-off))/100;
+function show(){
+  $('cats').innerHTML=['الكل',...new Set(products.map(p=>p.category))].map(c=>`<button data-cat="${esc(c)}" class="${c===cat?'on':''}">${esc(c)}</button>`).join('');
+  const q=$('q').value.trim();
+  $('list').innerHTML=products.filter(p=>(cat==='الكل'||p.category===cat)&&String(p.name).includes(q)).map(p=>`<div class="p"><b>${esc(p.name)}</b><small>${esc(p.notes)}</small><span>${price(p)} ج.م ${p.discount?`<del>${esc(p.price)}</del>`:''}</span><button class="go" data-add="${p.id}" ${p.stock>0?'':'disabled'}>${p.stock>0?'أضف للسلة':'خلصان'}</button></div>`).join('')||'مفيش منتجات هنا.';
+  badge();
+}
+function badge(){
+  const n=items().reduce((s,i)=>s+i.qty,0);
+  $('open').hidden=!n||!$('cart').hidden;
+  $('open').textContent=`السلة (${n})، ${total()} ج.م`;
+  try{localStorage.cart=JSON.stringify(cart)}catch{}
+}
+function drawCart(){
+  $('rows').innerHTML=items().map(i=>`<div class="row"><span>${esc(i.name)}<br>${i.price} ج.م</span><span><button data-q="${i.id}" data-n="1">+</button> ${i.qty} <button data-q="${i.id}" data-n="-1">−</button></span></div>`).join('')||'السلة فاضية.';
+  $('sum').textContent=`الإجمالي: ${total()} ج.م (من غير الشحن)`;
+}
+function view(open){
+  $('shop').hidden=$('cats').hidden=open;$('cart').hidden=!open;
+  if(open){
+    $('cart').innerHTML=`<p><button id="back">رجوع للمنتجات</button></p><div id="rows"></div><input id="code" placeholder="كود الخصم" value="${esc(code)}"><p><button id="apply">استخدم الكود</button></p><b id="sum"></b><form id="order"><input name="name" placeholder="الاسم" required><input name="phone" type="tel" placeholder="رقم الموبايل" required><input name="city" placeholder="المحافظة والعنوان" required><button class="go">ابعت الطلب</button></form>`;
+    drawCart();
+  }
+  badge();scrollTo(0,0);
+}
+onSnapshot(collection(db,'products'),s=>{products=s.docs.map(d=>({id:d.id,...d.data()}));show();if(!$('cart').hidden)drawCart()},e=>$('list').textContent='المنتجات مش بتحمّل: '+e.code);
+$('q').oninput=show;
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.cat){cat=d.cat;show()}
+  if(d.add){const p=products.find(x=>x.id===d.add);cart[d.add]=Math.min((cart[d.add]||0)+1,p.stock);badge()}
+  if(d.q){const p=products.find(x=>x.id===d.q);cart[d.q]=Math.max(0,Math.min(cart[d.q]+ +d.n,p.stock));drawCart();badge()}
+  if(b.id==='open')view(true);
+  if(b.id==='back')view(false);
+  if(b.id==='apply'){
+    code=$('code').value.trim().toUpperCase();off=0;$('msg').textContent='';
+    try{const c=code&&!code.includes('/')&&await getDoc(doc(db,'coupons',code));if(c&&c.exists())off=c.data().percent;$('msg').textContent=off?`اتطبق خصم ${off}٪`:'الكود مش صحيح.'}
+    catch(err){$('msg').textContent='مقدرتش أراجع الكود: '+err.code}
+    drawCart();badge();
+  }
+});
+document.addEventListener('submit',async e=>{
+  e.preventDefault();const list=items();if(!list.length)return;
+  const v=Object.fromEntries(new FormData(e.target)),btn=e.target.querySelector('button');
+  btn.disabled=true;$('msg').textContent='بيتبعت…';
+  try{
+    await addDoc(collection(db,'orders'),{...v,items:list,total:total(),coupon:off?code:'',status:'جديد',createdAt:Date.now()});
+    cart={};off=0;code='';view(false);$('msg').textContent='طلبك وصل، وهنكلمك للتأكيد.';
+  }catch(err){btn.disabled=false;$('msg').textContent='الطلب ماتبعتش: '+err.code}
+});
+let ask;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;$('inst').hidden=false});
+$('inst').onclick=()=>{ask.prompt();$('inst').hidden=true};
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
